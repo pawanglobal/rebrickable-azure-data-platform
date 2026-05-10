@@ -1,0 +1,12 @@
+# Secrets
+.env
+*.key
+secrets/
+
+# Databricks
+.databricks/
+__pycache__/
+*.pyc
+
+# MacOS
+.DS_Store

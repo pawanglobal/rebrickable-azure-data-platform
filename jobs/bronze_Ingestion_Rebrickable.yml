@@ -1,0 +1,26 @@
+resources:
+  jobs:
+    Bronze_Ingestion_Rebrickable:
+      name: Bronze_Ingestion_Rebrickable
+      tasks:
+        - task_key: scParameters
+          notebook_task:
+            notebook_path: /Workspace/Users/azureczech13@gmail.com/srcParameters
+            source: WORKSPACE
+          existing_cluster_id: 
+        - task_key: For_each_bronze_ingestion
+          depends_on:
+            - task_key: scParameters
+          for_each_task:
+            inputs: "{{tasks.scParameters.values.ingestion_config}}"
+            task:
+              task_key: 01_bronze_ingestion
+              notebook_task:
+                notebook_path: /Workspace/Users/azureczech13@gmail.com/01_bronze_ingestion
+                base_parameters:
+                  fileSource: "{{input.fileSource}}"
+                  fileName: "{{input.fileName}}"
+                source: WORKSPACE
+              existing_cluster_id: 
+      queue:
+        enabled: true

@@ -1,0 +1,30 @@
+resources:
+  jobs:
+    Gold_Dimensions_Rebrickable:
+      name: Gold_Dimensions_Rebrickable
+      tasks:
+        - task_key: goldParameters
+          notebook_task:
+            notebook_path: /Workspace/Users/azureczech13@gmail.com/goldParameters
+            source: WORKSPACE
+        - task_key: for_each_gold_dimension
+          depends_on:
+            - task_key: goldParameters
+          for_each_task:
+            inputs: "{{tasks.goldParameters.values.dim_configs_json}}"
+            task:
+              task_key: gold_dimension_processor
+              notebook_task:
+                notebook_path: /Workspace/Users/azureczech13@gmail.com/03_gold_dimensions
+                base_parameters:
+                  source_table: "{{input.source_table}}"
+                  target_object: "{{input.target_object}}"
+                  surrogate_key: "{{input.surrogate_key}}"
+                  key_cols: "{{input.key_cols}}"
+                  cdc_col: "{{input.cdc_col}}"
+                  backdated_refresh: "{{input.backdated_refresh}}"
+                  theme_join: "{{input.theme_join}}"
+                source: WORKSPACE
+      queue:
+        enabled: true
+      performance_target: PERFORMANCE_OPTIMIZED

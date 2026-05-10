@@ -1,0 +1,704 @@
+{
+    "name": "PL_Rebrickable_Orchestrator_Master",
+    "properties": {
+        "activities": [
+            {
+                "name": "Web_Get_API_Key",
+                "type": "WebActivity",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": true,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "method": "GET",
+                    "url": "https://kv-rebrickable-dev-02.vault.azure.net/secrets/Rebrickable-API-Key?api-version=7.5",
+                    "authentication": {
+                        "type": "MSI",
+                        "resource": "https://vault.azure.net"
+                    }
+                }
+            },
+            {
+                "name": "Web_Get_Username",
+                "type": "WebActivity",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": true,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "method": "GET",
+                    "url": "https://kv-rebrickable-dev-02.vault.azure.net/secrets/Rebrickable-Username?api-version=7.5",
+                    "authentication": {
+                        "type": "MSI",
+                        "resource": "https://vault.azure.net"
+                    }
+                }
+            },
+            {
+                "name": "Web_Get_Password",
+                "type": "WebActivity",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": true,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "method": "GET",
+                    "url": "https://kv-rebrickable-dev-02.vault.azure.net/secrets/Rebrickable-Password?api-version=7.5",
+                    "authentication": {
+                        "type": "MSI",
+                        "resource": "https://vault.azure.net"
+                    }
+                }
+            },
+            {
+                "name": "Web_Get_LogicApp_URL",
+                "type": "WebActivity",
+                "dependsOn": [],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 0,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": true,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "method": "GET",
+                    "url": "https://kv-rebrickable-dev-02.vault.azure.net/secrets/LogicApp-Webhook-URL?api-version=7.5",
+                    "authentication": {
+                        "type": "MSI",
+                        "resource": "https://vault.azure.net"
+                    }
+                }
+            },
+            {
+                "name": "Web_Generate_User_Token",
+                "type": "WebActivity",
+                "dependsOn": [
+                    {
+                        "activity": "Web_Get_API_Key",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    },
+                    {
+                        "activity": "Web_Get_Username",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    },
+                    {
+                        "activity": "Web_Get_Password",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    },
+                    {
+                        "activity": "Web_Get_LogicApp_URL",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": true,
+                    "secureInput": true
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "method": "POST",
+                    "headers": {
+                        "Content-Type": "application/x-www-form-urlencoded",
+                        "Authorization": {
+                            "value": "@concat('key ', activity('Web_Get_API_Key').output.value)",
+                            "type": "Expression"
+                        }
+                    },
+                    "url": "https://rebrickable.com/api/v3/users/_token/",
+                    "body": {
+                        "value": "@concat('username=', activity('Web_Get_Username').output.value, '&password=', activity('Web_Get_Password').output.value)",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "ForEach_API_Endpoints",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "Web_Generate_User_Token",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@pipeline().parameters.apiEndpoints",
+                        "type": "Expression"
+                    },
+                    "batchCount": 2,
+                    "activities": [
+                        {
+                            "name": "Copy_API_Data",
+                            "type": "Copy",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": true
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "source": {
+                                    "type": "RestSource",
+                                    "httpRequestTimeout": "00:01:40",
+                                    "requestInterval": "00.00:00:03.000",
+                                    "requestMethod": "GET",
+                                    "additionalHeaders": {
+                                        "Authorization": {
+                                            "value": "@concat('key ', activity('Web_Get_API_Key').output.value)",
+                                            "type": "Expression"
+                                        }
+                                    },
+                                    "paginationRules": {
+                                        "AbsoluteUrl": "$.next"
+                                    }
+                                },
+                                "sink": {
+                                    "type": "JsonSink",
+                                    "storeSettings": {
+                                        "type": "AzureBlobFSWriteSettings"
+                                    },
+                                    "formatSettings": {
+                                        "type": "JsonWriteSettings"
+                                    }
+                                },
+                                "enableStaging": false
+                            },
+                            "inputs": [
+                                {
+                                    "referenceName": "REST_Source_JSON",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "category": {
+                                            "value": "@item().category",
+                                            "type": "Expression"
+                                        },
+                                        "entity": {
+                                            "value": "@item().entity",
+                                            "type": "Expression"
+                                        },
+                                        "endpoint": {
+                                            "value": "@replace(item().endpoint, '{user_token}', activity('Web_Generate_User_Token').output.user_token)",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                }
+                            ],
+                            "outputs": [
+                                {
+                                    "referenceName": "ADLS_Sink_JSON",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "category": {
+                                            "value": "@item().category",
+                                            "type": "Expression"
+                                        },
+                                        "entity": {
+                                            "value": "@item().entity",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "name": "Set_API_Failure",
+                            "type": "SetVariable",
+                            "dependsOn": [
+                                {
+                                    "activity": "Copy_API_Data",
+                                    "dependencyConditions": [
+                                        "Failed"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "variableName": "apiFailure",
+                                "value": {
+                                    "value": "@bool(true)",
+                                    "type": "Expression"
+                                }
+                            }
+                        },
+                        {
+                            "name": "Web_Send_API_Failure_Alert",
+                            "type": "WebActivity",
+                            "dependsOn": [
+                                {
+                                    "activity": "Copy_API_Data",
+                                    "dependencyConditions": [
+                                        "Failed"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": true
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "method": "POST",
+                                "url": {
+                                    "value": "@activity('Web_Get_LogicApp_URL').output.value",
+                                    "type": "Expression"
+                                },
+                                "body": {
+                                    "value": "{\n    \"dataFactoryName\": \"@{pipeline().DataFactory}\",\n    \"pipelineName\": \"@{pipeline().Pipeline}\",\n    \"runId\": \"@{pipeline().RunId}\",\n    \"failureTime\": \"@{utcnow()}\",\n    \"message\": \"Copy_API_Data failed for entity: @{item().entity}. Check ADF Monitor for details.\",\n    \"receiver\": \"@{pipeline().parameters.receiver}\",\n    \"failedActivity\": \"Copy_API_Data\",\n    \"failedEntity\": \"@{item().entity}\"\n}",
+                                    "type": "Expression"
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "ForEach_Downloads_CSV",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "Web_Generate_User_Token",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@pipeline().parameters.downloadsArray",
+                        "type": "Expression"
+                    },
+                    "batchCount": 5,
+                    "activities": [
+                        {
+                            "name": "Copy_Download_CSV",
+                            "type": "Copy",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 2,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": true
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "source": {
+                                    "type": "DelimitedTextSource",
+                                    "storeSettings": {
+                                        "type": "HttpReadSettings",
+                                        "requestMethod": "GET"
+                                    },
+                                    "formatSettings": {
+                                        "type": "DelimitedTextReadSettings"
+                                    }
+                                },
+                                "sink": {
+                                    "type": "DelimitedTextSink",
+                                    "storeSettings": {
+                                        "type": "AzureBlobFSWriteSettings"
+                                    },
+                                    "formatSettings": {
+                                        "type": "DelimitedTextWriteSettings",
+                                        "quoteAllText": true,
+                                        "fileExtension": ""
+                                    }
+                                },
+                                "enableStaging": false,
+                                "translator": {
+                                    "type": "TabularTranslator",
+                                    "typeConversion": true,
+                                    "typeConversionSettings": {
+                                        "allowDataTruncation": true,
+                                        "treatBooleanAsNumber": false
+                                    }
+                                }
+                            },
+                            "inputs": [
+                                {
+                                    "referenceName": "HTTP_Source_CSV",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "fileName": {
+                                            "value": "@item().file",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                }
+                            ],
+                            "outputs": [
+                                {
+                                    "referenceName": "ADLS_Sink_CSV",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "fileName": {
+                                            "value": "@item().file",
+                                            "type": "Expression"
+                                        },
+                                        "entity": {
+                                            "value": "@item().entity",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "name": "Web_Send_Downloads_Failure_Alert",
+                            "type": "WebActivity",
+                            "dependsOn": [
+                                {
+                                    "activity": "Copy_Download_CSV",
+                                    "dependencyConditions": [
+                                        "Failed"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": true
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "method": "POST",
+                                "url": {
+                                    "value": "@activity('Web_Get_LogicApp_URL').output.value",
+                                    "type": "Expression"
+                                },
+                                "body": {
+                                    "value": "{\n    \"dataFactoryName\": \"@{pipeline().DataFactory}\",\n    \"pipelineName\": \"@{pipeline().Pipeline}\",\n    \"runId\": \"@{pipeline().RunId}\",\n    \"failureTime\": \"@{utcnow()}\",\n    \"message\": \"Copy_Download_CSV failed for file: @{item().file}. Databricks notebooks are NOT affected.\",\n    \"receiver\": \"@{pipeline().parameters.receiver}\",\n    \"failedActivity\": \"Copy_Download_CSV\",\n    \"failedFile\": \"@{item().file}\"\n}",
+                                    "type": "Expression"
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "If_Check_Ingestion_Status",
+                "type": "IfCondition",
+                "dependsOn": [
+                    {
+                        "activity": "ForEach_API_Endpoints",
+                        "dependencyConditions": [
+                            "Succeeded",
+                            "Failed"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@variables('apiFailure')",
+                        "type": "Expression"
+                    },
+                    "ifFalseActivities": [
+                        {
+                            "name": "Job_Bronze_Ingestion",
+                            "type": "DatabricksJob",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 2,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "jobId": {
+                                    "value": "",
+                                    "type": "Expression"
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "Databricks_Rebrickable_LS",
+                                "type": "LinkedServiceReference"
+                            }
+                        },
+                        {
+                            "name": "Notebook_Silver_Transformations",
+                            "type": "DatabricksNotebook",
+                            "dependsOn": [
+                                {
+                                    "activity": "Job_Bronze_Ingestion",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 2,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "notebookPath": "/Users/azureczech13@gmail.com/02_silver_transformation"
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "Databricks_Rebrickable_LS",
+                                "type": "LinkedServiceReference"
+                            }
+                        },
+                        {
+                            "name": "Job_Gold_Dimensions",
+                            "type": "DatabricksJob",
+                            "dependsOn": [
+                                {
+                                    "activity": "Notebook_Silver_Transformations",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 2,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "jobId": {
+                                    "value": "",
+                                    "type": "Expression"
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "Databricks_Rebrickable_LS",
+                                "type": "LinkedServiceReference"
+                            }
+                        },
+                        {
+                            "name": "Notebook_Gold_Facts",
+                            "type": "DatabricksNotebook",
+                            "dependsOn": [
+                                {
+                                    "activity": "Job_Gold_Dimensions",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.12:00:00",
+                                "retry": 2,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "notebookPath": "/Users/azureczech13@gmail.com/04_gold_facts"
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "Databricks_Rebrickable_LS",
+                                "type": "LinkedServiceReference"
+                            }
+                        }
+                    ],
+                    "ifTrueActivities": [
+                        {
+                            "name": "Fail_Ingestion_Pipeline",
+                            "type": "Fail",
+                            "dependsOn": [],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "message": "One or more API endpoint copy activities failed. Bronze and downstream Databricks notebooks were not executed. Check ADF Monitor and email alert for details.",
+                                "errorCode": "INGESTION_FAILURE"
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "Web_Send_Pipeline_Failure_Alert",
+                "type": "WebActivity",
+                "dependsOn": [
+                    {
+                        "activity": "If_Check_Ingestion_Status",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.12:00:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": true
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "method": "POST",
+                    "url": {
+                        "value": "@activity('Web_Get_LogicApp_URL').output.value",
+                        "type": "Expression"
+                    },
+                    "body": {
+                        "dataFactoryName": "@{pipeline().DataFactory}",
+                        "pipelineName": "@{pipeline().Pipeline}",
+                        "runId": "@{pipeline().RunId}",
+                        "failureTime": "@{utcnow()}",
+                        "message": "A Databricks notebook failed in the transformation chain (Bronze → Silver → Gold_Dims → Gold_Fact). Check ADF Monitor Run ID @{pipeline().RunId} for the exact failed activity.",
+                        "receiver": "@{pipeline().parameters.receiver}",
+                        "apiFailure": "@{variables('apiFailure')}"
+                    }
+                }
+            }
+        ],
+        "parameters": {
+            "apiEndpoints": {
+                "type": "array",
+                "defaultValue": [
+                    {
+                        "category": "lego",
+                        "entity": "colors",
+                        "endpoint": "lego/colors"
+                    },
+                    {
+                        "category": "lego",
+                        "entity": "minifigs",
+                        "endpoint": "lego/minifigs"
+                    },
+                    {
+                        "category": "lego",
+                        "entity": "sets",
+                        "endpoint": "lego/sets"
+                    },
+                    {
+                        "category": "lego",
+                        "entity": "parts",
+                        "endpoint": "lego/parts"
+                    },
+                    {
+                        "category": "lego",
+                        "entity": "part_categories",
+                        "endpoint": "lego/part_categories"
+                    },
+                    {
+                        "category": "lego",
+                        "entity": "themes",
+                        "endpoint": "lego/themes"
+                    },
+                    {
+                        "category": "users",
+                        "entity": "sets",
+                        "endpoint": "users/{user_token}/sets"
+                    },
+                    {
+                        "category": "users",
+                        "entity": "setlists",
+                        "endpoint": "users/{user_token}/setlists"
+                    },
+                    {
+                        "category": "users",
+                        "entity": "partlists",
+                        "endpoint": "users/{user_token}/partlists"
+                    },
+                    {
+                        "category": "users",
+                        "entity": "profile",
+                        "endpoint": "users/{user_token}/profile"
+                    },
+                    {
+                        "category": "users",
+                        "entity": "badges",
+                        "endpoint": "users/badges"
+                    }
+                ]
+            },
+            "downloadsArray": {
+                "type": "array",
+                "defaultValue": [
+                    {
+                        "entity": "colors",
+                        "file": "colors.csv.gz"
+                    },
+                    {
+                        "entity": "parts",
+                        "file": "parts.csv.gz"
+                    },
+                    {
+                        "entity": "sets",
+                        "file": "sets.csv.gz"
+                    },
+                    {
+                        "entity": "themes",
+                        "file": "themes.csv.gz"
+                    },
+                    {
+                        "entity": "minifigs",
+                        "file": "minifigs.csv.gz"
+                    },
+                    {
+                        "entity": "inventories",
+                        "file": "inventories.csv.gz"
+                    }
+                ]
+            },
+            "receiver": {
+                "type": "string",
+                "defaultValue": "pawanglobal07@gmail.com"
+            }
+        },
+        "variables": {
+            "apiFailure": {
+                "type": "Boolean",
+                "defaultValue": false
+            }
+        },
+        "annotations": [],
+        "lastPublishTime": "2026-05-07T20:30:41Z"
+    },
+    "type": "Microsoft.DataFactory/factories/pipelines"
+}
